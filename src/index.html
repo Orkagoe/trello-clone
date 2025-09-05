@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Board App</title>
+    <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-beautiful-dnd@13.1.1/dist/react-beautiful-dnd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.22.5/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen font-sans">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        const { DragDropContext, Droppable, Draggable } = ReactBeautifulDND;
+
+        // App Component
+        function App() {
+            const [boards, setBoards] = useState([]);
+            const [selectedBoardIndex, setSelectedBoardIndex] = useState(null);
+
+            const handleAddBoard = (name) => {
+                setBoards([...boards, { name, columns: [] }]);
+            };
+
+            const handleDeleteBoard = (index) => {
+                const newBoards = [...boards];
+                newBoards.splice(index, 1);
+                setBoards(newBoards);
+                setSelectedBoardIndex(null);
+            };
+
+            const handleRenameBoard = (index, newName) => {
+                const updated = [...boards];
+                updated[index].name = newName;
+                setBoards(updated);
+            };
+
+            return (
+                <div className="p-6 max-w-7xl mx-auto">
+                    <h1 className="text-3xl font-bold mb-6 text-blue-400 flex items-center gap-2">📝 Task Board App</h1>
+                    {selectedBoardIndex === null ? (
+                        <BoardList
+                            boards={boards}
+                            onAdd={handleAddBoard}
+                            onSelect={setSelectedBoardIndex}
+                            onDelete={handleDeleteBoard}
+                            onRename={handleRenameBoard}
+                        />
+                    ) : (
+                        <Board
+                            board={boards[selectedBoardIndex]}
+                            setBoard={(updatedBoard) => {
+                                const newBoards = [...boards];
+                                newBoards[selectedBoardIndex] = updatedBoard;
+                                setBoards(newBoards);
+                            }}
+                            onBack={() => setSelectedBoardIndex(null)}
+                        />
+                    )}
+                </div>
+            );
+        }
+
+        // BoardList Component
+        function BoardList({ boards, onAdd, onSelect, onDelete, onRename }) {
+            const [newBoardName, setNewBoardName] = useState('');
+
+            return (
+                <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+                    <h2 className="text-xl font-semibold mb-4 text-gray-100">Список досок</h2>
+                    <ul className="space-y-3">
+                        {boards.map((board, index) => (
+                            <li key={index} className="flex items-center justify-between bg-gray-700 p-3 rounded-lg hover:bg-gray-600 transition duration-200">
+                                <strong className="text-gray-100">{board.name}</strong>
+                                <div className="flex gap-2">
+                                    <button onClick={() => onSelect(index)} className="px-3 py-1 bg-blue-500 rounded-lg hover:bg-blue-600 transition duration-200 text-sm">Открыть</button>
+                                    <button onClick={() => {
+                                        const newName = prompt("Новое имя доски:", board.name);
+                                        if (newName) onRename(index, newName);
+                                    }} className="px-3 py-1 bg-yellow-500 rounded-lg hover:bg-yellow-600 transition duration-200 text-sm">✏️</button>
+                                    <button onClick={() => onDelete(index)} className="px-3 py-1 bg-red-500 rounded-lg hover:bg-red-600 transition duration-200 text-sm">🗑️</button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="mt-6 flex gap-3">
+                        <input
+                            value={newBoardName}
+                            onChange={(e) => setNewBoardName(e.target.value)}
+                            placeholder="Имя доски"
+                            className="flex-1 p-2 bg-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                        />
+                        <button
+                            onClick={() => {
+                                if (newBoardName.trim() !== '') {
+                                    onAdd(newBoardName.trim());
+                                    setNewBoardName('');
+                                }
+                            }}
+                            className="px-4 py-2 bg-blue-500 rounded-lg hover:bg-blue-600 transition duration-200"
+                        >
+                            Создать доску
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        // Board Component
+        function Board({ board, setBoard, onBack }) {
+            const [newColumnTitle, setNewColumnTitle] = useState('');
+
+            const handleAddColumn = () => {
+                if (newColumnTitle.trim() === '') return;
+                const updated = {
+                    ...board,
+                    columns: [...board.columns, { title: newColumnTitle, cards: [] }]
+                };
+                setBoard(updated);
+                setNewColumnTitle('');
+            };
+
+            const onDragEnd = (result) => {
+                console.log('Drag result:', result);
+                const { source, destination, type } = result;
+                if (!destination) return;
+
+                if (type === 'column') {
+                    const newCols = Array.from(board.columns);
+                    const [movedCol] = newCols.splice(source.index, 1);
+                    newCols.splice(destination.index, 0, movedCol);
+                    setBoard({ ...board, columns: newCols });
+                    return;
+                }
+
+                const sourceColIndex = parseInt(source.droppableId);
+                const destColIndex = parseInt(destination.droppableId);
+                const sourceCol = board.columns[sourceColIndex];
+                const destCol = board.columns[destColIndex];
+
+                if (sourceColIndex === destColIndex) {
+                    const newCards = Array.from(sourceCol.cards);
+                    const [moved] = newCards.splice(source.index, 1);
+                    newCards.splice(destination.index, 0, moved);
+                    const newColumns = [...board.columns];
+                    newColumns[sourceColIndex] = { ...sourceCol, cards: newCards };
+                    setBoard({ ...board, columns: newColumns });
+                } else {
+                    const sourceCards = Array.from(sourceCol.cards);
+                    const destCards = Array.from(destCol.cards);
+                    const [moved] = sourceCards.splice(source.index, 1);
+                    destCards.splice(destination.index, 0, moved);
+                    const newColumns = [...board.columns];
+                    newColumns[sourceColIndex] = { ...sourceCol, cards: sourceCards };
+                    newColumns[destColIndex] = { ...destCol, cards: destCards };
+                    setBoard({ ...board, columns: newColumns });
+                }
+            };
+
+            return (
+                <div>
+                    <button onClick={onBack} className="mb-4 px-4 py-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition duration-200 flex items-center gap-2">🔙 Назад</button>
+                    <h2 className="text-2xl font-semibold mb-6 text-gray-100">{board.name}</h2>
+                    <DragDropContext onDragEnd={onDragEnd}>
+                        <Droppable droppableId="all-columns" direction="horizontal" type="column">
+                            {(provided) => (
+                                <div
+                                    ref={provided.innerRef}
+                                    {...provided.droppableProps}
+                                    className="flex gap-4 flex-wrap"
+                                >
+                                    {board.columns.map((col, idx) => (
+                                        <Draggable key={idx} draggableId={`col-${idx}`} index={idx}>
+                                            {(provided) => (
+                                                <div
+                                                    ref={provided.innerRef}
+                                                    {...provided.draggableProps}
+                                                    {...provided.dragHandleProps}
+                                                >
+                                                    <Column
+                                                        columnId={idx.toString()}
+                                                        title={col.title}
+                                                        cards={col.cards}
+                                                        onChange={(updatedCol) => {
+                                                            const newCols = [...board.columns];
+                                                            newCols[idx] = updatedCol;
+                                                            setBoard({ ...board, columns: newCols });
+                                                        }}
+                                                        onDelete={() => {
+                                                            const newCols = board.columns.filter((_, i) => i !== idx);
+                                                            setBoard({ ...board, columns: newCols });
+                                                        }}
+                                                    />
+                                                </div>
+                                            )}
+                                        </Draggable>
+                                    ))}
+                                    {provided.placeholder}
+                                </div>
+                            )}
+                        </Droppable>
+                    </DragDropContext>
+                    <div className="mt-6 flex gap-3">
+                        <input
+                            value={newColumnTitle}
+                            onChange={(e) => setNewColumnTitle(e.target.value)}
+                            placeholder="Название столбца"
+                            className="w-64 p-2 bg-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                        />
+                        <button onClick={handleAddColumn} className="px-4 py-2 bg-blue-500 rounded-lg hover:bg-blue-600 transition duration-200">
+                            Добавить столбец
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        // Column Component
+        function Column({ title, cards: initialCards, onChange, onDelete, columnId }) {
+            const [cards, setCards] = useState(initialCards);
+            const [newCard, setNewCard] = useState('');
+            const [isEditingTitle, setIsEditingTitle] = useState(false);
+            const [currentTitle, setCurrentTitle] = useState(title);
+
+            useEffect(() => {
+                setCards(initialCards);
+            }, [initialCards]);
+
+            useEffect(() => {
+                setCurrentTitle(title);
+            }, [title]);
+
+            const handleAddCard = () => {
+                if (newCard.trim() === '') return;
+                const updatedCards = [...cards, newCard];
+                setCards(updatedCards);
+                setNewCard('');
+                if (onChange) onChange({ title: currentTitle, cards: updatedCards });
+            };
+
+            const handleDeleteCard = (indexToDelete) => {
+                const updatedCards = cards.filter((_, index) => index !== indexToDelete);
+                setCards(updatedCards);
+                if (onChange) onChange({ title: currentTitle, cards: updatedCards });
+            };
+
+            const handleTitleBlur = () => {
+                setIsEditingTitle(false);
+                if (currentTitle.trim() === '') {
+                    setCurrentTitle(title);
+                    return;
+                }
+                if (onChange && currentTitle !== title) {
+                    onChange({ title: currentTitle, cards });
+                }
+            };
+
+            return (
+                <div className="bg-gray-800 p-4 rounded-xl w-72 shadow-lg flex flex-col">
+                    {isEditingTitle ? (
+                        <input
+                            value={currentTitle}
+                            onChange={(e) => setCurrentTitle(e.target.value)}
+                            onBlur={handleTitleBlur}
+                            onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
+                            className="w-full p-2 bg-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                            autoFocus
+                        />
+                    ) : (
+                        <h3 onDoubleClick={() => setIsEditingTitle(true)} className="font-semibold text-lg mb-3 text-gray-100 cursor-pointer hover:text-blue-400 transition duration-200">
+                            {currentTitle}
+                        </h3>
+                    )}
+                    <Droppable droppableId={columnId}>
+                        {(provided) => (
+                            <div
+                                ref={provided.innerRef}
+                                {...provided.droppableProps}
+                                className="flex-1 min-h-[50px] space-y-2"
+                            >
+                                {cards.map((card, idx) => (
+                                    <Draggable key={idx} draggableId={`${columnId}-${idx}`} index={idx}>
+                                        {(provided) => (
+                                            <div
+                                                ref={provided.innerRef}
+                                                {...provided.draggableProps}
+                                                {...provided.dragHandleProps}
+                                                className="bg-gray-700 p-3 rounded-lg flex justify-between items-center hover:bg-gray-600 transition duration-200 relative"
+                                            >
+                                                <span className="text-gray-100">{card}</span>
+                                                <button
+                                                    onClick={() => handleDeleteCard(idx)}
+                                                    className="text-red-400 hover:text-red-500 transition duration-200 text-sm"
+                                                >
+                                                    ❌
+                                                </button>
+                                            </div>
+                                        )}
+                                    </Draggable>
+                                ))}
+                                {provided.placeholder}
+                            </div>
+                        )}
+                    </Droppable>
+                    <input
+                        value={newCard}
+                        onChange={(e) => setNewCard(e.target.value)}
+                        placeholder="New card"
+                        className="w-full mt-4 p-2 bg-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200"
+                    />
+                    <button onClick={handleAddCard} className="w-full mt-2 p-2 bg-blue-500 rounded-lg hover:bg-blue-600 transition duration-200">
+                        Add Card
+                    </button>
+                    <button onClick={onDelete} className="w-full mt-2 p-2 bg-red-500 rounded-lg hover:bg-red-600 transition duration-200">
+                        Удалить столбец
+                    </button>
+                </div>
+            );
+        }
+
+        // Render the app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
